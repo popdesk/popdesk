@@ -37,4 +37,4 @@ Security problems: **Security** tab, **Report a vulnerability**. Only the mainta
 
 ## License
 
-[AGPL-3.0](LICENSE). The name popdesk and its logo aren't included. The fonts have [their own licenses](assets/fonts).
+Copyright (C) 2026 [Hamim Hasan Ifty](https://github.com/hamim-ifty). [AGPL-3.0](LICENSE). The name popdesk and its logo aren't included. The fonts have [their own licenses](assets/fonts).

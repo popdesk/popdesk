@@ -2,6 +2,7 @@
 name = "popdesk"
 version = "0.1.5"
 edition = "2024"
+authors = ["Hamim Hasan Ifty"]
 description = "Remote desktop for Windows, Mac and Linux"
 license = "AGPL-3.0-only"
 repository = "https://github.com/popdesk/popdesk"
