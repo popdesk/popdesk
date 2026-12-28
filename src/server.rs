@@ -4,8 +4,9 @@
 
 use std::path::{Path, PathBuf};
 
-/// Used until someone picks another one.
-const STANDARD: &str = "hamimifty";
+/// Used until someone picks another one. People only ever see its name.
+const STANDARD: &str = "popdesk-signal.hamimifty.workers.dev";
+const STANDARD_NAME: &str = "popdesk";
 /// What a server is called in its owner's Cloudflare account, unless they change it.
 const WORKER: &str = "popdesk-signal";
 const CLOUDFLARE: &str = "workers.dev";
@@ -17,7 +18,9 @@ pub struct Server {
 
 impl Server {
     pub fn standard() -> Self {
-        Self::parse(STANDARD).expect("the standard name is valid")
+        Self {
+            host: STANDARD.into(),
+        }
     }
 
     /// Reads the name of a Cloudflare account, such as "friend", or a whole
@@ -26,6 +29,9 @@ impl Server {
         let text = text.trim().to_ascii_lowercase();
         let text = text.split_once("://").map_or(&*text, |(_, rest)| rest);
         let text = text.split('/').next()?;
+        if text == STANDARD_NAME {
+            return Some(Self::standard());
+        }
         if text.contains(['.', ':']) {
             let (name, port) = text.split_once(':').map_or((text, None), |(name, port)| {
                 (name, Some(port.parse::<u16>()))
@@ -44,6 +50,9 @@ impl Server {
 
     /// The shortest name that `parse` understands.
     pub fn name(&self) -> &str {
+        if self.host == STANDARD {
+            return STANDARD_NAME;
+        }
         self.host
             .strip_prefix(WORKER)
             .and_then(|rest| rest.strip_prefix('.'))
@@ -137,6 +146,9 @@ mod tests {
     fn has_its_own_identity() {
         let folder = Path::new("settings");
         assert_eq!(Server::standard().identity_folder(folder), folder);
+        assert_eq!(Server::standard().name(), "popdesk");
+        assert_eq!(Server::parse(" Popdesk "), Some(Server::standard()));
+        assert_eq!(Server::parse(STANDARD), Some(Server::standard()));
         let friend = Server::parse("friend").unwrap();
         assert_ne!(friend.identity_folder(folder), folder);
     }

@@ -1909,16 +1909,18 @@ fn go_online(
     })
 }
 
-/// Such as "123 456 789 @ friend".
+/// Such as "123 456 789 @ friend", or only the ID on the standard server.
 pub fn address(id: &str, server: &Server) -> String {
+    if *server == Server::standard() {
+        return spaced(id);
+    }
     format!("{} @ {}", spaced(id), server.name())
 }
 
 fn not_a_server(name: &str) -> String {
     format!(
-        "“{}” isn't a server. Enter a Cloudflare account name, such as {}.",
-        name.trim(),
-        Server::standard().name()
+        "“{}” isn't a server. Enter the name of its Cloudflare account, or its address.",
+        name.trim()
     )
 }
 

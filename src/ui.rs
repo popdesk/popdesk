@@ -652,13 +652,13 @@ impl MainWindow {
         let username = match &status.username {
             Some(username) => username.to_string(),
             None if status.claiming => "Getting your username…".into(),
-            None => format!("No username. Server: {}", status.server.name()),
+            None => "No username".into(),
         };
+        let own_server = (status.server != Server::standard()).then(|| status.server.name());
         card()
-            .child(row().child(tag("This PC", BLUE)).when_some(
-                status.username.as_ref(),
-                |row, _| row.child(note(format!("Server: {}", status.server.name()))),
-            ))
+            .child(row().child(tag("This PC", BLUE)).when_some(own_server, |row, name| {
+                row.child(note(format!("Server: {name}")))
+            }))
             .child(
                 row()
                     .items_start()
@@ -706,18 +706,17 @@ impl MainWindow {
     }
 
     fn connect_card(&self, status: &Status, window: &Window, cx: &mut Context<Self>) -> Div {
-        let own = status.server.name();
+        let their_server = if status.server == Server::standard() {
+            "Their server, if they have their own"
+        } else {
+            "Their server, such as popdesk"
+        };
         card()
             .child(row().child(tag("Connect to another PC", ORANGE)))
             .child(self.input(Which::Target, "Their ID or username".into(), window, cx))
             .child(self.input(Which::Code, "Their code or password".into(), window, cx))
             .when(self.target.is_number(), |card| {
-                card.child(self.input(
-                    Which::Server,
-                    format!("Their server, if it isn't {own}"),
-                    window,
-                    cx,
-                ))
+                card.child(self.input(Which::Server, their_server.into(), window, cx))
             })
             .child(
                 button("connect", "Connect", true)
