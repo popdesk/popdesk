@@ -1,0 +1,2 @@
+# The scripts for Linux and macOS only run with these line endings.
+* text=auto eol=lf

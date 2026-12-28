@@ -1,0 +1,79 @@
+name: Packages
+
+# Makes the files that people download. It publishes nothing by itself.
+on:
+  workflow_dispatch:
+    inputs:
+      system:
+        description: Which packages to make
+        type: choice
+        options: [both, linux, macos]
+      build:
+        description: The build number
+        required: true
+        default: "0"
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+  POPDESK_BUILD: ${{ inputs.build }}
+
+jobs:
+  linux:
+    if: inputs.system != 'macos'
+    # A program built here also runs on every newer system.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install what the app is built with
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends \
+            dpkg-dev nasm pkg-config libfontconfig-dev libfreetype-dev libwayland-dev \
+            libx11-xcb-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libclang-dev libpipewire-0.3-dev
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          packaging/linux/pipewire-headers.sh "$RUNNER_TEMP/pipewire"
+          echo "PKG_CONFIG_PATH=$RUNNER_TEMP/pipewire" >> "$GITHUB_ENV"
+      - run: cargo build --release --locked
+      - run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1 | tr -d -)
+          packaging/linux/package.sh target/release/popdesk "$version" "$POPDESK_BUILD" packages
+          dpkg-deb --info packages/*.deb
+          dpkg-deb --contents packages/*.deb
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux
+          path: packages/
+          retention-days: 14
+
+  macos:
+    if: inputs.system != 'linux'
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "12.3"
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install what the app is built with
+        run: |
+          brew install --quiet nasm
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      # One file for Macs with Apple's processors and for those with Intel's.
+      - run: |
+          cargo build --release --locked --target aarch64-apple-darwin
+          cargo build --release --locked --target x86_64-apple-darwin
+          lipo -create -output popdesk target/{aarch64,x86_64}-apple-darwin/release/popdesk
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1 | tr -d -)
+          packaging/macos/package.sh popdesk "$version" "$POPDESK_BUILD" packages
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos
+          path: packages/
+          retention-days: 14

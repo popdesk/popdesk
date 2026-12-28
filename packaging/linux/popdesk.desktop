@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=popdesk
+GenericName=Remote desktop
+Comment=See and use another computer
+Exec=popdesk
+Icon=popdesk
+Terminal=false
+Categories=Network;RemoteAccess;
+Keywords=remote;desktop;screen;share;
+StartupWMClass=popdesk

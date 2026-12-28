@@ -1,0 +1,99 @@
+name: macOS
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  RUST_BACKTRACE: 1
+
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy
+          rustup default stable
+
+      - uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: macos-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          restore-keys: macos-${{ hashFiles('Cargo.lock') }}-
+
+      - name: Build
+        run: cargo build --locked
+
+      # Right away, so that a failed test doesn't cost the next run this time again.
+      - uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: macos-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+
+      - name: Clippy
+        if: always()
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Tests
+        if: always()
+        run: cargo test --locked
+
+      - name: Tests with a screen
+        if: always()
+        timeout-minutes: 3
+        run: |
+          screencapture -x before.png
+          cargo test --locked on_unix -- --ignored --nocapture --test-threads=1
+
+      - name: Tests with a screen and the internet
+        if: always()
+        timeout-minutes: 5
+        run: |
+          cargo test --locked core:: -- --ignored --nocapture --test-threads=1
+
+      - name: The app itself
+        if: always()
+        timeout-minutes: 3
+        run: |
+          otool -L target/debug/popdesk
+          target/debug/popdesk --bench-video
+          packaging/macos/package.sh target/debug/popdesk 0.0.0 0 packages
+          ls -la packages
+          hdiutil attach -quiet packages/*.dmg
+          ls -la /Volumes/popdesk
+          /Volumes/popdesk/popdesk.app/Contents/MacOS/popdesk >app.txt 2>&1 &
+          sleep 12
+          screencapture -x app.png
+          pkill -x popdesk
+          cat app.txt
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures
+          path: |
+            *.png
+            *.txt
+          if-no-files-found: ignore
+          retention-days: 3

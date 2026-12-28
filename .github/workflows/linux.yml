@@ -1,0 +1,114 @@
+name: Linux
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+  # Needs less disk space, and nobody debugs here.
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  RUST_BACKTRACE: 1
+
+jobs:
+  test:
+    # A program built here also runs on every newer system.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install what the app is built with, and a screen to test it on
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends \
+            nasm pkg-config libfontconfig-dev libfreetype-dev libwayland-dev \
+            libx11-xcb-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libclang-dev libpipewire-0.3-dev \
+            dbus-x11 imagemagick libgl1-mesa-dri libegl1 mesa-vulkan-drivers \
+            openbox x11-utils x11-xserver-utils xterm xvfb
+          rustup toolchain install stable --profile minimal --component clippy,rustfmt
+          rustup default stable
+          packaging/linux/pipewire-headers.sh "$RUNNER_TEMP/pipewire"
+          echo "PKG_CONFIG_PATH=$RUNNER_TEMP/pipewire" >> "$GITHUB_ENV"
+
+      - uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: linux-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          restore-keys: linux-${{ hashFiles('Cargo.lock') }}-
+
+      - name: Build
+        run: cargo build --locked
+
+      # Right away, so that a failed test doesn't cost the next run this time again.
+      - uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: linux-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+
+      - name: Clippy
+        if: always()
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Tests
+        if: always()
+        run: cargo test --locked
+
+      - name: Start a screen
+        if: always()
+        run: |
+          Xvfb :99 -screen 0 1280x800x24 +extension RANDR >xvfb.txt 2>&1 &
+          echo DISPLAY=:99 >> "$GITHUB_ENV"
+          for _ in $(seq 50); do DISPLAY=:99 xdpyinfo >/dev/null 2>&1 && break; sleep 0.1; done
+          DISPLAY=:99 openbox >openbox.txt 2>&1 &
+          sleep 1
+          DISPLAY=:99 xsetroot -solid '#3a6ea5' || true
+
+      - name: Tests with a screen
+        if: always()
+        run: dbus-run-session -- cargo test --locked on_unix -- --ignored --nocapture --test-threads=1
+
+      - name: Tests with a screen and the internet
+        if: always()
+        run: |
+          dbus-run-session -- cargo test --locked core:: -- --ignored --nocapture --test-threads=1
+
+      - name: The app itself
+        if: always()
+        run: |
+          ldd target/debug/popdesk
+          target/debug/popdesk --bench-video
+          dbus-run-session -- target/debug/popdesk >app.txt 2>&1 &
+          sleep 10
+          import -window root app.png
+          xwininfo -root -tree | grep -i popdesk
+          pkill -x popdesk
+          cat app.txt
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures
+          path: |
+            *.png
+            *.txt
+          if-no-files-found: ignore
+          retention-days: 3
