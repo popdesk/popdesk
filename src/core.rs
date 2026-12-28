@@ -2481,7 +2481,8 @@ mod tests {
     #[cfg(target_os = "linux")]
     fn bank_window() -> std::process::Command {
         let mut command = std::process::Command::new("xterm");
-        command.args(["-T", "Test Netbank", "-geometry", "40x10+40+40"]);
+        // Small and in the corner, or it would lie on top of the picture that the test checks.
+        command.args(["-T", "Test Netbank", "-geometry", "12x1+0+0"]);
         command.args(["-e", "sleep", "60"]);
         command
     }

@@ -84,7 +84,8 @@ jobs:
 
       - name: Tests with a screen
         if: always()
-        run: dbus-run-session -- cargo test --locked on_unix -- --ignored --nocapture --test-threads=1
+        # Sharing on Wayland needs a real desktop, such as GNOME.
+        run: dbus-run-session -- cargo test --locked on_unix -- --ignored --nocapture --test-threads=1 --skip wayland
 
       - name: Tests with a screen and the internet
         if: always()
