@@ -28,4 +28,10 @@ codesign --verify --strict "$app"
 
 # People drag popdesk onto the folder next to it.
 ln -s /Applications "$work/disk/Applications"
-hdiutil create -quiet -volname popdesk -srcfolder "$work/disk" -format UDZO -ov "$results/$name.dmg"
+# "Resource busy" when the system is still looking through the new files, so it tries again.
+try=1
+until hdiutil create -volname popdesk -srcfolder "$work/disk" -format UDZO -ov "$results/$name.dmg" >/dev/null; do
+  [ $try -lt 5 ] || exit 1
+  try=$((try + 1))
+  sleep 5
+done
